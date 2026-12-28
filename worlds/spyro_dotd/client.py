@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 from enum import Enum
 
 from worlds.AutoWorld import World
-from NetUtils import ClientStatus
+from NetUtils import ClientStatus, NetworkItem
 from CommonClient import CommonContext, ClientCommandProcessor, server_loop, gui_enabled, logger
 
 
@@ -313,7 +313,7 @@ class MemoryReader:
         return self._safe_op(lambda: self.client.get_game_id())
 
 
-class DotDContext(SuperContext):
+class DotDContext(CommonContext):
     game = "The Legend of Spyro: Dawn of the Dragon"
 
     def __init__(self, server_address, password):
@@ -364,6 +364,7 @@ class DotDContext(SuperContext):
         self._learned_fury: list[bool] = [True, True] # index 0 = Spyro, 1 = Cynder
         self._learned_wall_climbing = True
         self._learned_wall_running = True
+        self._gem_location_runtime_cache: list[NetworkItem] = []
 
         # Armor names received — set-based, naturally idempotent
         self._received_armor: Set[str] = set()
@@ -531,6 +532,12 @@ class DotDContext(SuperContext):
                     if scratch_addr:
                         self.memory.write_bytes(scratch_addr, b"\x01")
 
+            # Begin to cache all gem locations for coloring
+            self.send_msgs([{
+                "cmd": "LocationScouts",
+                "locations": [i for i in range(1,100)] + [i for i in range(101,121)] + [i for i in range(201, 221)]
+            }])
+
         elif cmd == "ReceivedItems":
             try:
                 print("Receiving items...")
@@ -553,6 +560,11 @@ class DotDContext(SuperContext):
 
             except Exception as e:
                 print(f"on_package encountered exception: {e}")
+
+        elif cmd == "LocationInfo":
+            # This package only runs when a LocationScouts is received and acknowledged by the server
+            # As such, since we only use LocationScouts once, we can safely assume it's the stuff for the gems cache
+            self._gem_location_runtime_cache = args["locations"]
 
 
     # ------------------------------------------------------------------
@@ -990,6 +1002,75 @@ class DotDContext(SuperContext):
             print(f"Could not edit CNode texture at address {hex(addr_cnode)}.")
         return success
 
+    def get_gem_item_data(self) -> dict[str, list[NetworkItem]] | None:
+        """
+        Returns a list of NetworkItems found at gem locations in the current level sorted by type
+        Will be used to color the locations based on the flags of the NetworkItem, which contains classification data
+        """
+        if self.current_level == "Catacombs":
+            return {
+                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range (1,11)],
+                "health": [gem for gem in self._gem_location_runtime_cache if gem.location == 101],
+                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location == 201]
+            }
+        elif self.current_level == "Twilight Falls":
+            return {
+                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(11, 18)],
+                "health": [gem for gem in self._gem_location_runtime_cache if gem.location == 102],
+                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(202, 204)]
+            }
+        elif self.current_level == "Valley of Avalar":
+            return {
+                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(18, 37)],
+                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(103, 106)],
+                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(204, 207)]
+            }
+        elif self.current_level == "Dragon City":
+            return {
+                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(37, 46)],
+                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(106, 109)],
+                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(207, 209)]
+            }
+        elif self.current_level == "Attack of the Golem":
+            return {
+                "blue": [],
+                "health": [gem for gem in self._gem_location_runtime_cache if gem.location == 109],
+                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location == 209]
+            }
+        elif self.current_level == "Ruins of Warfang":
+            return {
+                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(46, 59)],
+                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(110, 113)],
+                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(210, 213)]
+            }
+        elif self.current_level == "The Dam":
+            return {
+                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(59, 64)],
+                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(113, 115)],
+                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(213, 215)]
+            }
+        elif self.current_level == "The Destroyer":
+            return {
+                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(64, 72)],
+                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(115, 117)],
+                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(215, 217)]
+            }
+        elif self.current_level == "Burned Lands":
+            return {
+                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(72, 82)],
+                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(117, 119)],
+                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(217, 220)]
+            }
+        elif self.current_level == "Floating Islands":
+            return {
+                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(82, 100)],
+                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(119, 121)],
+                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location == 220]
+            }
+        else:
+            # In a level without gems
+            return None
+
 
 # ---------------------------------------------------------------------------
 # Globals (gem totals mirrored into memory by setter tasks)
@@ -1212,6 +1293,29 @@ async def level_watcher(ctx: DotDContext):
                             # On level spawn, restore stats for both dragons only if it's a level with the dragons in it
                             print("[Level Watcher] Dragons detected")
                             ctx.full_restore()
+
+                        # If we've gotten this far we know that we're in a playable level, which means gems have loaded and we can change their colors
+                        gems_in_this_level = ctx.get_gem_item_data()
+
+                        if gems_in_this_level != None:  # Just in case, still guard. Malefor's Lair doesn't have gems.
+                            for gem_type, gem_list in gems_in_this_level.items():
+                                for net_item in gem_list:
+                                    if bool(net_item.flags & 0b000):
+                                        # Filler Item is here
+                                        # ctx.edit_cnode_texture(CYAN)
+                                        pass
+                                    elif bool(net_item.flags & 0b001):
+                                        # Progression Item is here
+                                        # ctx.edit_cnode_texture(PURPLE/PINK)
+                                        pass
+                                    elif bool(net_item.flags & 0b010):
+                                        # Useful Item is here
+                                        # ctx.edit_cnode_texture(DARK BLUE)
+                                        pass
+                                    elif bool(net_item.flags & 0b100):
+                                        # Trap is here
+                                        # ctx.edit_cnode_texture(RED/ORANGE)
+                                        pass
                             
 
 
