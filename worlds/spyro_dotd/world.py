@@ -26,7 +26,7 @@ class DotDWorld(World):
 
     # Our world class must have a static location_name_to_id and item_name_to_id defined.
     # We define these in regions.py and items.py respectively, so we can just set them here.
-    location_name_to_id = locations.LOCATION_NAME_TO_ID
+    location_name_to_id = locations.get_location_names_with_ids(locations.LOCATION_TABLE.keys())
     item_name_to_id = items.ITEM_NAME_TO_ID
 
     # There is always one region that the generator starts from & assumes you can always go back to.
@@ -79,9 +79,10 @@ class DotDWorld(World):
         self.options.enemy_health.value = slot_data["enemy_health"]
         self.options.random_elite_elements.value = slot_data["random_elite_elements"]
         self.elite_elements = slot_data["elite_elements"]
-        self.fewer_elite_element_requirements = slot_data["fewer_elite_element_requirements"]
-        self.fix_broken_armors = slot_data["fix_broken_armors"]
-        self.spawn_with_full_restore = slot_data["spawn_with_full_restore"]
+        self.options.fewer_elite_element_requirements = slot_data["fewer_elite_element_requirements"]
+        self.options.gem_color_matches_item = slot_data["gem_color_matches_item"]
+        self.options.fix_broken_armors = slot_data["fix_broken_armors"]
+        self.options.spawn_with_full_restore = slot_data["spawn_with_full_restore"]
 
         return slot_data
 
@@ -137,6 +138,7 @@ class DotDWorld(World):
             "enemy_health",
             "random_elite_elements",
             "fewer_elite_element_requirements",
+            "gem_color_matches_item",
             "fix_broken_armors",
             "spawn_with_full_restore"
         )

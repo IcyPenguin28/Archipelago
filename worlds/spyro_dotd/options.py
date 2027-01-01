@@ -258,12 +258,27 @@ class FixBrokenArmors(DefaultOnToggle):
     """
     display_name = "Fix Broken Armors"
 
+
 class SpawnWithFullRestore(DefaultOnToggle):
     """
     Whenever you enter a new level from the menu,
     both dragons will spawn with full HP/Mana.
     """
     display_name = "Spawn With Full Restore"
+
+
+class GemColorMatchesItem(Toggle):
+    """
+    Blue Gem Clusters, Red Life Crystals and Green Magic Crystals in the levels will be colored depending on what item is located here.
+    The different colors are as follow:
+    Cyan -> Blue Gem Cluster for yourself
+    Red -> Red Life Crystal for yourself
+    Green -> Green Magic Crystal for yourself
+    Purple -> Progression item and trap
+    Dark Blue -> Useful item
+    Grey -> Filler
+    """
+    display_name = "Gem Color Matches Item"
 
 
 # We must now define a dataclass inheriting from PerGameCommonOptions that we put all our options in.
@@ -286,6 +301,7 @@ class DotDOptions(DeathLinkMixin, PerGameCommonOptions):
     enemy_health: EnemyHealth
     random_elite_elements: RandomEliteElements
     fewer_elite_element_requirements: FewerEliteElementRequirements
+    gem_color_matches_item: GemColorMatchesItem
     fix_broken_armors: FixBrokenArmors
     spawn_with_full_restore: SpawnWithFullRestore
 
@@ -336,6 +352,7 @@ dotd_option_groups: list[OptionGroup] = [
     OptionGroup(
         "Enhancements",
         [
+            GemColorMatchesItem,
             FixBrokenArmors,
             SpawnWithFullRestore
         ]

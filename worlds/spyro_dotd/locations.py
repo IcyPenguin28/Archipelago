@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
+from typing import TYPE_CHECKING, NamedTuple
+from enum import Enum
 from BaseClasses import ItemClassification, Location
 
 from . import items
@@ -15,10 +15,30 @@ from .regions import CATACOMBS_SUBREGION_LOCATIONS, TWILIGHT_FALLS_SUBREGION_LOC
 if TYPE_CHECKING:
     from .world import DotDWorld
 
+class DotDLocationType(Enum):
+    BLUE_GEM = 0        #CF = Collected
+    HEALTH_GEM = 1      #CF = Collected
+    MANA_GEM = 2        #CF = Collected
+    ELITE = 3           #CF = Collected
+    ARMOR_CHEST = 4     #CF = Collected
+    LEVEL_CLEAR = 5     #01 = Collected
+    GALLERY = 6         #01 = Collected
+    OBJECTIVE = 7       #02 = Collected
+
+class DotDLocationData(NamedTuple):
+    type: DotDLocationType
+    level_id: int
+    sector: int
+    address: int
+    id: int
 
 # Every location must have a unique integer ID associated with it.
 # We will have a lookup from location name to ID here that, in world.py, we will import and bind to the world class.
 # Even if a location doesn't exist on specific options, it must be present in this lookup.
+
+# NOTE Future Dragonsoul here, I changed the lookup so that we can have access to all the location
+# data in one place, like some other APWorlds do. I didn't want to have to make yet another lookup
+# for sector data to use for the gem coloring thing.
 
 # Lookup reference: 1-99: Blue Gem Clusters
 #                   101-120: Health Gems
@@ -28,417 +48,612 @@ if TYPE_CHECKING:
 #                   501-510: Level Clears
 #                   601-604: Gallery Unlocks
 #                   701-722: Objectives Complete
-LOCATION_NAME_TO_ID = {
-    "Catacombs Blue Gem - Weight Room": 1,
-    "Catacombs Blue Gem - Waterfall Room Under Right Breakable Stone": 2,
-    "Catacombs Blue Gem - Waterfall Room Under Left Breakable Stone": 3,
-    "Catacombs Blue Gem - Waterfall Room Pillars 2": 4,
-    "Catacombs Blue Gem - Waterfall Room Top Left": 5,
-    "Catacombs Blue Gem - Waterfall Room Pillars 1": 6,
-    "Catacombs Blue Gem - Waterfall Room Right": 7,
-    "Catacombs Blue Gem - Waterfall Room Near Breakable Stones": 8,
-    "Catacombs Blue Gem - Waterfall Room Save Point": 9,
-    "Catacombs Blue Gem - Before Wind Horn": 10,
-    "TF Blue Gem - Hero Grublin": 11,
-    "TF Blue Gem - Behind Vines": 12,
-    "TF Blue Gem - Bottom of Waterfall": 13,
-    "TF Blue Gem - Near Save Point": 14,
-    "TF Blue Gem - Before Wind Tunnel": 15,
-    "TF Blue Gem - In Waterfall": 16,
-    "TF Blue Gem - End of Level": 17,
-    "VoA Blue Gem - Near Passageway Right": 18,
-    "VoA Blue Gem - Near Elite": 19,
-    "VoA Blue Gem - Island": 20,
-    "VoA Blue Gem - Hidden Area": 21,
-    "VoA Blue Gem - Above Passageway": 22,
-    "VoA Blue Gem - Near Hermit": 23,
-    "VoA Blue Gem - Hermit Area Tunnels": 24,
-    "VoA Blue Gem - Near Meadow Cave": 25,
-    "VoA Blue Gem - Above Meadow Cave": 26,
-    "VoA Blue Gem - Cheetah Village": 27,
-    "VoA Blue Gem - Between Passageway and Hidden Area": 28,
-    "VoA Blue Gem - On Top of Platform Near Island": 29,
-    "VoA Blue Gem - Right of Big Waterfall": 30,
-    "VoA Blue Gem - Near Raft": 31,
-    "VoA Blue Gem - Behind Supply Cave": 32,
-    "VoA Blue Gem - Near Cheetah Village": 33,
-    "VoA Blue Gem - Under Platform Near Island": 34,
-    "VoA Blue Gem - Left of Big Waterfall": 35,
-    "VoA Blue Gem - Near Supply Cave": 36,
-    "DC Blue Gem - First Save Point": 37,
-    "DC Blue Gem - Behind Catapult": 38,
-    "DC Blue Gem - Near Armor Chest": 39,
-    "DC Blue Gem - Behind Shadow Gate Near Doors": 40,
-    "DC Blue Gem - Above Fire": 41,
-    "DC Blue Gem - Near Torches Gate": 42,
-    "DC Blue Gem - Beginning of Ramparts": 43,
-    "DC Blue Gem - Broken Stairs Top": 44,
-    "DC Blue Gem - Broken Stairs Bottom": 45,
-    "RoW Blue Gem - Left Path Platform Under Trap": 46,
-    "RoW Blue Gem - Right Path Between Malefor Mural and Lever": 47,
-    "RoW Blue Gem - Bridge Left": 48,
-    "RoW Blue Gem - Bridge Right": 49,
-    "RoW Blue Gem - Up Right Path Near Key": 50,
-    "RoW Blue Gem - Left Path Long Platform": 51,
-    "RoW Blue Gem - Left Path Round Platform": 52,
-    "RoW Blue Gem - Left Path Near Wallrun": 53,
-    "RoW Blue Gem - Left Path Near Trap": 54,
-    "RoW Blue Gem - Right Path Near Malefor Mural": 55,
-    "RoW Blue Gem - Right Path Near Tuning Forks": 56,
-    "RoW Blue Gem - Right Path Near Lever": 57,
-    "RoW Blue Gem - Left Path Small Pillar": 58,
-    "Dam Blue Gem - Near Save Point Left": 59,
-    "Dam Blue Gem - Near Save Point Right": 60,
-    "Dam Blue Gem - Middle": 61,
-    "Dam Blue Gem - Near Earth Wall": 62,
-    "Dam Blue Gem - Top": 63,
-    "Destroyer Blue Gem - Right Wrist Left": 64,
-    "Destroyer Blue Gem - Right Wrist Right": 65,
-    "Destroyer Blue Gem - Right Shoulder Left": 66,
-    "Destroyer Blue Gem - Right Shoulder Right": 67,
-    "Destroyer Blue Gem - Left Arm": 68,
-    "Destroyer Blue Gem - Hip Near Enemies": 69,
-    "Destroyer Blue Gem - Hip Near Dark Crystal": 70,
-    "Destroyer Blue Gem - Under Right Armpit": 71,
-    "BL Blue Gem - Bridge Before Last Ring Right": 72,
-    "BL Blue Gem - Last Ring Area Far Right": 73,
-    "BL Blue Gem - Last Ring Area Far Left": 74,
-    "BL Blue Gem - After Last Ring Left": 75,
-    "BL Blue Gem - Bridge Before Last Ring Left": 76,
-    "BL Blue Gem - After Last Ring Right": 77,
-    "BL Blue Gem - Before Third Ring Middle": 78,
-    "BL Blue Gem - After Third Ring": 79,
-    "BL Blue Gem - Before Third Ring Left": 80,
-    "BL Blue Gem - Before Third Ring Right": 81,
-    "FI Blue Gem - Big Bonus Island Ground": 82,
-    "FI Blue Gem - Lower Save Point Island Near Torch": 83,
-    "FI Blue Gem - Big Bonus Island Middle": 84,
-    "FI Blue Gem - Big Bonus Island Left": 85,
-    "FI Blue Gem - Big Bonus Island Top": 86,
-    "FI Blue Gem - Big Bonus Island Right": 87,
-    "FI Blue Gem - Small Island Behind Wyvern Elite": 88,
-    "FI Blue Gem - Troll Island Top": 89,
-    "FI Blue Gem - Above Doors": 90,
-    "FI Blue Gem - Wyvern Elite Island": 91,
-    "FI Blue Gem - Lower Save Point Island": 92,
-    "FI Blue Gem - Torch Island Near Mana Gem": 93,
-    "FI Blue Gem - Small Island Near Torch": 94,
-    "FI Blue Gem - Big Island Near Doors": 95,
-    "FI Blue Gem - Hero Grublin Elite Island Middle": 96,
-    "FI Blue Gem - Hero Grublins": 97,
-    "FI Blue Gem - Hero Grublin Elite Island Top": 98,
-    "FI Blue Gem - Troll Island Left": 99,
-    "Catacombs Health Gem": 101,
-    "TF Health Gem": 102,
-    "VoA Health Gem - Big Oak": 103,
-    "VoA Health Gem - Near Elite": 104,
-    "VoA Health Gem - Hermit Area Tunnels": 105,
-    "DC Health Gem - Behind Bottom Shadow Gate Near Fire": 106,
-    "DC Health Gem - Torches": 107,
-    "DC Health Gem - Ramparts Left": 108,
-    "AotG Health Gem": 109,
-    "RoW Health Gem - Right Path Behind Vines": 110,
-    "RoW Health Gem - Left Path Trap": 111,
-    "RoW Health Gem - Up Right Path Near Key": 112,
-    "Dam Health Gem - Behind Shadow Gate After Hero Orc": 113,
-    "Dam Health Gem - Behind Left Shadow Gate": 114,
-    "Destroyer Health Gem - Right Arm": 115,
-    "Destroyer Health Gem - Left Arm": 116,
-    "BL Health Gem - Before Third Ring": 117,
-    "BL Health Gem - Elite": 118,
-    "FI Health Gem - Big Bonus Island": 119,
-    "FI Health Gem - Hero Grublin Elite Island": 120,
-    "Catacombs Mana Gem": 201,
-    "TF Mana Gem - Near Crystals": 202,
-    "TF Mana Gem - Before Wind Tunnel": 203,
-    "VoA Mana Gem - Behind Gate": 204,
-    "VoA Mana Gem - Near Hermit": 205,
-    "VoA Mana Gem - Island": 206,
-    "DC Mana Gem - Near Pool Wheel": 207,
-    "DC Mana Gem - Ramparts Right": 208,
-    "AotG Mana Gem": 209,
-    "RoW Mana Gem - Up Right Path After Falling Stones": 210,
-    "RoW Mana Gem - Left Path Behind Vines": 211,
-    "RoW Mana Gem - Up Left Path Behind Shadow Gate": 212,
-    "Dam Mana Gem - Wooden Platform": 213,
-    "Dam Mana Gem - Behind Earth Wall": 214,
-    "Destroyer Mana Gem - Right Arm": 215,
-    "Destroyer Mana Gem - Mouth": 216,
-    "BL Mana Gem - Under Bridge": 217,
-    "BL Mana Gem - Hero Orc": 218,
-    "BL Mana Gem - Under Last Ring Area": 219,
-    "FI Mana Gem": 220,
-    "Catacombs Elite": 301,
-    "TF Elite": 302,
-    "VoA Elite": 303,
-    "RoW Elite": 304,
-    "Dam Elite": 305,
-    "BL Elite": 306,
-    "FI Elite - Wyvern": 307,
-    "FI Elite - Hero Grublin": 308,
-    "TF Armor Chest - Behind Vines": 401,
-    "TF Armor Chest - Near Elite": 402,
-    "VoA Armor Chest - Above Meadow Cave": 403,
-    "VoA Armor Chest - Meadow": 404,
-    "VoA Armor Chest - Big Waterfall": 405,
-    "VoA Armor Chest - Hermit": 406,
-    "DC Armor Chest - Behind Top Shadow Gate Near Fire": 407,
-    "DC Armor Chest - Near Second Save Point": 408,
-    "DC Armor Chest - Troll": 409,
-    "AotG Armor Chest": 410,
-    "RoW Armor Chest - Up Right Path Under Earth Slab": 411,
-    "RoW Armor Chest - Left Path Near Key": 412,
-    "Dam Armor Chest - Right Pillar": 413,
-    "Dam Armor Chest - Hero Orc": 414,
-    "Destroyer Armor Chest - Right Arm": 415,
-    "Destroyer Armor Chest - Torso": 416,
-    "BL Armor Chest - Orcs": 417,
-    "BL Armor Chest - Behind Dark Crystal": 418,
-    "The Catacombs Cleared": 501,
-    "Twilight Falls Cleared": 502,
-    "Valley of Avalar Cleared": 503,
-    "Dragon City Cleared": 504,
-    "Attack of the Golem Cleared": 505,
-    "Ruins of Warfang Cleared": 506,
-    "The Dam Cleared": 507,
-    "The Destroyer Cleared": 508,
-    "Burned Lands Cleared": 509,
-    "Floating Islands Cleared": 510,
-    # "Spyro Gallery Unlock": 601,
-    # "Cynder Gallery Unlock": 602,
-    "Alliance Gallery Unlock": 603,
-    "Scenery Gallery Unlock": 604,
-    "Objective Complete - Reach the Enchanted Forest": 701,
-    "Objective Complete - Save the Cheetah Village": 702,
-    "Objective Complete - Find Meadow": 703,
-    "Objective Complete - Find the Hermit": 704,
-    "Objective Complete - Find the Supply Cave": 705,
-    "Objective Complete - Find the Raft": 706,
-    "Objective Complete - Bring the Raft to Meadow": 707,
-    "Objective Complete - Extinguish the Fire": 708,
-    "Objective Complete - Fill the Pool with Water": 709,
-    "Objective Complete - Find a Bucket": 710,
-    "Objective Complete - Protect the Catapult": 711,
-    "Objective Complete - Destroy the Siege Tower (first)": 712,
-    "Objective Complete - Escort the Artillery Mole to the Catapult": 713,
-    "Objective Complete - Destroy the Siege Tower (second)": 714,
-    "Objective Complete - Destroy the last two Siege Towers": 715,
-    "Objective Complete - Close the City Gates": 716,
-    "Objective Complete - Open the Gates to the Ruins of Warfang": 717,
-    "Objective Complete - Open the Floodgates to the Dam": 718,
-    "Objective Complete - Open the Main Floodgate": 719,
-    "Objective Complete - Destroy all the crystals of the Destroyer": 720,
-    "Objective Complete - Reach the Volcano": 721,
-    "Objective Complete - Torches Lit 8/8": 722
-}
-
-# If the flag at one of these addresses == 1, then the item at the location has been collected
-# Unless it is an objective, in which case we need to look for a value of 2 (Complete, since 1 is Active and shows in the Objectives Menu)
-# Note that it is not required to have the objective set to Active first for the game to set it to Complete. It can very well
-# go from 0 to 2 directly. In fact, the Close the City Gates objective is kinda buggy and only set to Active if you don't have the armor
-# chest collected and don't skip the troll dying cutscene, but it is always set to Complete when you close the doors regardless
-LOCATION_FLAG_ADDRESS_TO_NAME = {
-    # 0x9fecdf: "Spyro Gallery Unlock",
-    # 0x9fece0: "Cynder Gallery Unlock",
-    0x9fece1: "Alliance Gallery Unlock",
-    0x9fece3: "Scenery Gallery Unlock",
-    0xa3edc4: "Catacombs Blue Gem - Weight Room",
-    0xa3ee0c: "Catacombs Blue Gem - Waterfall Room Under Right Breakable Stone",
-    0xa3ee30: "Catacombs Blue Gem - Waterfall Room Under Left Breakable Stone",
-    0xa3ee54: "Catacombs Blue Gem - Waterfall Room Pillars 2",
-    0xa3ee78: "Catacombs Blue Gem - Waterfall Room Top Left",
-    0xa3ee9c: "Catacombs Blue Gem - Waterfall Room Pillars 1",
-    0xa3eec0: "Catacombs Blue Gem - Waterfall Room Right",
-    0xa3eee4: "Catacombs Blue Gem - Waterfall Room Near Breakable Stones",
-    0xa3ef2c: "Catacombs Blue Gem - Waterfall Room Save Point",
-    0xa3ef50: "Catacombs Blue Gem - Before Wind Horn",
-    0xa3eb84: "TF Blue Gem - Hero Grublin",
-    0xa3ebcc: "TF Blue Gem - Behind Vines",
-    0xa3ec5c: "TF Blue Gem - Bottom of Waterfall",
-    0xa3ec80: "TF Blue Gem - Near Save Point",
-    0xa3eca4: "TF Blue Gem - Before Wind Tunnel",
-    0xa3ecc8: "TF Blue Gem - In Waterfall",
-    0xa3ecec: "TF Blue Gem - End of Level",
-    0xa3dc9c: "VoA Blue Gem - Near Passageway Right",
-    0xa3dce4: "VoA Blue Gem - Near Elite",
-    0xa3dd50: "VoA Blue Gem - Island",
-    0xa3de4c: "VoA Blue Gem - Hidden Area",
-    0xa3de70: "VoA Blue Gem - Above Passageway",
-    0xa3dedc: "VoA Blue Gem - Near Hermit",
-    0xa3df00: "VoA Blue Gem - Hermit Area Tunnels",
-    0xa3df24: "VoA Blue Gem - Near Meadow Cave",
-    0xa3df48: "VoA Blue Gem - Above Meadow Cave",
-    0xa3df6c: "VoA Blue Gem - Cheetah Village",
-    0xa3dfb4: "VoA Blue Gem - Between Passageway and Hidden Area",
-    0xa3dfd8: "VoA Blue Gem - On Top of Platform Near Island",
-    0xa3dffc: "VoA Blue Gem - Right of Big Waterfall",
-    0xa3e020: "VoA Blue Gem - Near Raft",
-    0xa3e08c: "VoA Blue Gem - Behind Supply Cave",
-    0xa3e284: "VoA Blue Gem - Near Cheetah Village",
-    0xa3eb60: "VoA Blue Gem - Under Platform Near Island",
-    0xa3ed34: "VoA Blue Gem - Left of Big Waterfall",
-    0xa3ed58: "VoA Blue Gem - Near Supply Cave",
-    0xa3e62c: "DC Blue Gem - First Save Point",
-    0xa3e698: "DC Blue Gem - Behind Catapult",
-    0xa3e6bc: "DC Blue Gem - Near Armor Chest",
-    0xa3e74c: "DC Blue Gem - Behind Shadow Gate Near Doors",
-    0xa3e770: "DC Blue Gem - Above Fire",
-    0xa3e794: "DC Blue Gem - Near Torches Gate",
-    0xa3e7b8: "DC Blue Gem - Beginning of Ramparts",
-    0xa3e7dc: "DC Blue Gem - Broken Stairs Top",
-    0xa3e800: "DC Blue Gem - Broken Stairs Bottom",
-    0xa3e890: "RoW Blue Gem - Left Path Platform Under Trap",
-    0xa3e8b4: "RoW Blue Gem - Right Path Between Malefor Mural and Lever",
-    0xa3e98c: "RoW Blue Gem - Bridge Left",
-    0xa3e9b0: "RoW Blue Gem - Bridge Right",
-    0xa3e9d4: "RoW Blue Gem - Up Right Path Near Key",
-    0xa3e9f8: "RoW Blue Gem - Left Path Long Platform",
-    0xa3ea1c: "RoW Blue Gem - Left Path Round Platform",
-    0xa3ea40: "RoW Blue Gem - Left Path Near Wallrun",
-    0xa3ea64: "RoW Blue Gem - Left Path Near Trap",
-    0xa3ea88: "RoW Blue Gem - Right Path Near Malefor Mural",
-    0xa3eaac: "RoW Blue Gem - Right Path Near Tuning Forks",
-    0xa3ead0: "RoW Blue Gem - Right Path Near Lever",
-    0xa3eaf4: "RoW Blue Gem - Left Path Small Pillar",
-    0xa3e3a4: "Dam Blue Gem - Near Save Point Left",
-    0xa3e3c8: "Dam Blue Gem - Near Save Point Right",
-    0xa3e4c4: "Dam Blue Gem - Middle",
-    0xa3e4e8: "Dam Blue Gem - Near Earth Wall",
-    0xa3e50c: "Dam Blue Gem - Top",
-    0xa3e188: "Destroyer Blue Gem - Right Wrist Left",
-    0xa3e1ac: "Destroyer Blue Gem - Right Wrist Right",
-    0xa3e2a8: "Destroyer Blue Gem - Right Shoulder Left",
-    0xa3e2cc: "Destroyer Blue Gem - Right Shoulder Right",
-    0xa3e314: "Destroyer Blue Gem - Left Arm",
-    0xa3e338: "Destroyer Blue Gem - Hip Near Enemies",
-    0xa3e35c: "Destroyer Blue Gem - Hip Near Dark Crystal",
-    0xa3e380: "Destroyer Blue Gem - Under Right Armpit",
-    0xa3e140: "BL Blue Gem - Bridge Before Last Ring Right",
-    0xa3ed7c: "BL Blue Gem - Last Ring Area Far Right",
-    0xa3ef74: "BL Blue Gem - Last Ring Area Far Left",
-    0xa3ef98: "BL Blue Gem - After Last Ring Left",
-    0xa3efbc: "BL Blue Gem - Bridge Before Last Ring Left",
-    0xa3efe0: "BL Blue Gem - After Last Ring Right",
-    0xa3f004: "BL Blue Gem - Before Third Ring Middle",
-    0xa3f028: "BL Blue Gem - After Third Ring",
-    0xa3f04c: "BL Blue Gem - Before Third Ring Left",
-    0xa3f094: "BL Blue Gem - Before Third Ring Right",
-    0xa3d9cc: "FI Blue Gem - Big Bonus Island Ground",
-    0xa3d9f0: "FI Blue Gem - Lower Save Point Island Near Torch",
-    0xa3da14: "FI Blue Gem - Big Bonus Island Middle",
-    0xa3da5c: "FI Blue Gem - Big Bonus Island Left",
-    0xa3daa4: "FI Blue Gem - Big Bonus Island Top",
-    0xa3dac8: "FI Blue Gem - Big Bonus Island Right",
-    0xa3db10: "FI Blue Gem - Small Island Behind Wyvern Elite",
-    0xa3db34: "FI Blue Gem - Troll Island Top",
-    0xa3db58: "FI Blue Gem - Above Doors",
-    0xa3dba0: "FI Blue Gem - Wyvern Elite Island",
-    0xa3dbc4: "FI Blue Gem - Lower Save Point Island",
-    0xa3dbe8: "FI Blue Gem - Torch Island Near Mana Gem",
-    0xa3dc0c: "FI Blue Gem - Small Island Near Torch",
-    0xa3dc30: "FI Blue Gem - Big Island Near Doors",
-    0xa3dcc0: "FI Blue Gem - Hero Grublin Elite Island Middle",
-    0xa3df90: "FI Blue Gem - Hero Grublins",
-    0xa3e0d4: "FI Blue Gem - Hero Grublin Elite Island Top",
-    0xa3e0f8: "FI Blue Gem - Troll Island Left",
-    0xa3eda0: "Catacombs Health Gem",
-    0xa3ec38: "TF Health Gem",
-    0xa3dd08: "VoA Health Gem - Big Oak",
-    0xa3dd2c: "VoA Health Gem - Near Elite",
-    0xa3dd74: "VoA Health Gem - Hermit Area Tunnels",
-    0xa3e5e4: "DC Health Gem - Behind Bottom Shadow Gate Near Fire",
-    0xa3e608: "DC Health Gem - Torches",
-    0xa3e6e0: "DC Health Gem - Ramparts Left",
-    0xa3e59c: "AotG Health Gem",
-    0xa3e8d8: "RoW Health Gem - Right Path Behind Vines",
-    0xa3e944: "RoW Health Gem - Left Path Trap",
-    0xa3e968: "RoW Health Gem - Up Right Path Near Key",
-    0xa3e3ec: "Dam Health Gem - Behind Shadow Gate After Hero Orc",
-    0xa3e458: "Dam Health Gem - Behind Left Shadow Gate",
-    0xa3e11c: "Destroyer Health Gem - Right Arm",
-    0xa3e1d0: "Destroyer Health Gem - Left Arm",
-    0xa3e068: "BL Health Gem - Before Third Ring",
-    0xa3e260: "BL Health Gem - Elite",
-    0xa3da38: "FI Health Gem - Big Bonus Island",
-    0xa3da80: "FI Health Gem - Hero Grublin Elite Island",
-    0xa3ede8: "Catacombs Mana Gem",
-    0xa3ebf0: "TF Mana Gem - Near Crystals",
-    0xa3ec14: "TF Mana Gem - Before Wind Tunnel",
-    0xa3de04: "VoA Mana Gem - Behind Gate",
-    0xa3de94: "VoA Mana Gem - Near Hermit",
-    0xa3deb8: "VoA Mana Gem - Island",
-    0xa3e5c0: "DC Mana Gem - Near Pool Wheel",
-    0xa3e704: "DC Mana Gem - Ramparts Right",
-    0xa3e578: "AotG Mana Gem",
-    0xa3e86c: "RoW Mana Gem - Up Right Path After Falling Stones",
-    0xa3e8fc: "RoW Mana Gem - Left Path Behind Vines",
-    0xa3e920: "RoW Mana Gem - Up Left Path Behind Shadow Gate",
-    0xa3e410: "Dam Mana Gem - Wooden Platform",
-    0xa3e434: "Dam Mana Gem - Behind Earth Wall",
-    0xa3e164: "Destroyer Mana Gem - Right Arm",
-    0xa3e2f0: "Destroyer Mana Gem - Mouth",
-    0xa3e044: "BL Mana Gem - Under Bridge",
-    0xa3eba8: "BL Mana Gem - Hero Orc",
-    0xa3f0dc: "BL Mana Gem - Under Last Ring Area",
-    0xa3daec: "FI Mana Gem",
-    0xa3ef08: "Catacombs Elite",
-    0xa3ed10: "TF Elite",
-    0xa3e0b0: "VoA Elite",
-    0xa3eb18: "RoW Elite",
-    0xa3e530: "Dam Elite",
-    0xa3e23c: "BL Elite",
-    0xa3db7c: "FI Elite - Wyvern",
-    0xa3dc54: "FI Elite - Hero Grublin",
-    0xa3dc78: "TF Armor Chest - Behind Vines",
-    0xa3eb3c: "TF Armor Chest - Near Elite",
-    0xa3dd98: "VoA Armor Chest - Above Meadow Cave",
-    0xa3ddbc: "VoA Armor Chest - Meadow",
-    0xa3dde0: "VoA Armor Chest - Big Waterfall",
-    0xa3de28: "VoA Armor Chest - Hermit",
-    0xa3e650: "DC Armor Chest - Behind Top Shadow Gate Near Fire",
-    0xa3e674: "DC Armor Chest - Near Second Save Point",
-    0xa3e728: "DC Armor Chest - Troll",
-    0xa3e554: "AotG Armor Chest",
-    0xa3e824: "RoW Armor Chest - Up Right Path Under Earth Slab",
-    0xa3e848: "RoW Armor Chest - Left Path Near Key",
-    0xa3e47c: "Dam Armor Chest - Right Pillar",
-    0xa3e4a0: "Dam Armor Chest - Hero Orc",
-    0xa3e1f4: "Destroyer Armor Chest - Right Arm",
-    0xa3e218: "Destroyer Armor Chest - Torso",
-    0xa3f070: "BL Armor Chest - Orcs",
-    0xa3f0b8: "BL Armor Chest - Behind Dark Crystal",
-    0x9fecd3: "The Catacombs Cleared",
-    0x9fecd4: "Twilight Falls Cleared",
-    0x9fecd5: "Valley of Avalar Cleared",
-    0x9fecd6: "Dragon City Cleared",
-    0x9fecd7: "Attack of the Golem Cleared",
-    0x9fecd8: "Ruins of Warfang Cleared",
-    0x9fecda: "The Dam Cleared",
-    0x9fecdb: "The Destroyer Cleared",
-    0x9fecdc: "Burned Lands Cleared",
-    0x9fecdd: "Floating Islands Cleared",
-    0xa618d0: "Objective Complete - Reach the Enchanted Forest",
-    0xa76400: "Objective Complete - Save the Cheetah Village",
-    0xa76402: "Objective Complete - Find Meadow",
-    0xa76403: "Objective Complete - Find the Hermit",
-    0xa76404: "Objective Complete - Find the Supply Cave",
-    0xa76406: "Objective Complete - Find the Raft",
-    0xa76407: "Objective Complete - Bring the Raft to Meadow",
-    0xa76420: "Objective Complete - Extinguish the Fire",
-    0xa76421: "Objective Complete - Fill the Pool with Water",
-    0xa76422: "Objective Complete - Find a Bucket",
-    0xa76423: "Objective Complete - Protect the Catapult",
-    0xa76424: "Objective Complete - Destroy the Siege Tower (first)",
-    0xa76425: "Objective Complete - Escort the Artillery Mole to the Catapult",
-    0xa76426: "Objective Complete - Destroy the Siege Tower (second)",
-    0xa76427: "Objective Complete - Destroy the last two Siege Towers",
-    0xa76428: "Objective Complete - Close the City Gates",
-    0xa734d0: "Objective Complete - Open the Gates to the Ruins of Warfang",
-    0xa77ab1: "Objective Complete - Open the Floodgates to the Dam",
-    0xa77ab3: "Objective Complete - Open the Main Floodgate",
-    0xa77ad0: "Objective Complete - Destroy all the crystals of the Destroyer",
-    0xa77af1: "Objective Complete - Reach the Volcano",
-    0xa77b12: "Objective Complete - Torches Lit 8/8"
+LOCATION_TABLE = {
+    "Catacombs Blue Gem - Weight Room": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 10, 0, 0x00A2F318, 1
+    ),
+    "Catacombs Blue Gem - Waterfall Room Under Right Breakable Stone": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 10, 3, 0x00A2F380, 2
+    ),
+    "Catacombs Blue Gem - Waterfall Room Under Left Breakable Stone": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 10, 3, 0x00A2F41C, 3
+    ),
+    "Catacombs Blue Gem - Waterfall Room Pillars 2": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 10, 3, 0x00A30428, 4
+    ),
+    "Catacombs Blue Gem - Waterfall Room Top Left": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 10, 3, 0x00A2F34C, 5
+    ),
+    "Catacombs Blue Gem - Waterfall Room Pillars 1": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 10, 3, 0x00A304F8, 6
+    ),
+    "Catacombs Blue Gem - Waterfall Room Right": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 10, 3, 0x00A2EB60, 7
+    ),
+    "Catacombs Blue Gem - Waterfall Room Near Breakable Stones": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 10, 3, 0x00A2F110, 8
+    ),
+    "Catacombs Blue Gem - Waterfall Room Save Point": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 10, 3, 0x00A2E958, 9
+    ),
+    "Catacombs Blue Gem - Before Wind Horn": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 10, 0, 0x00A304C4, 10
+    ),
+    "TF Blue Gem - Hero Grublin": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 20, 1, 0x00A2EFD8, 11
+    ),
+    "TF Blue Gem - Behind Vines": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 20, 1, 0x00A2EFA4, 12
+    ),
+    "TF Blue Gem - Bottom of Waterfall": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 20, 1, 0x00A2F3E8, 13
+    ),
+    "TF Blue Gem - Near Save Point": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 20, 1, 0x00A2F3B4, 14
+    ),
+    "TF Blue Gem - Before Wind Tunnel": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 20, 1, 0x00A2EF70, 15
+    ),
+    "TF Blue Gem - In Waterfall": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 20, 1, 0x00A2ED9C, 16
+    ),
+    "TF Blue Gem - End of Level": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 20, 1, 0x00A2ED68, 17
+    ),
+    "VoA Blue Gem - Near Passageway Right": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A32CFC, 18
+    ),
+    "VoA Blue Gem - Near Elite": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A32168, 19
+    ),
+    "VoA Blue Gem - Island": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A31B50, 20
+    ),
+    "VoA Blue Gem - Hidden Area": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A32134, 21
+    ),
+    "VoA Blue Gem - Above Passageway": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A31B84, 22
+    ),
+    "VoA Blue Gem - Near Hermit": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 2, 0x00A30B44, 23
+    ),
+    "VoA Blue Gem - Hermit Area Tunnels": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 2, 0x00A30B10, 24
+    ),
+    "VoA Blue Gem - Near Meadow Cave": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A30ADC, 25
+    ),
+    "VoA Blue Gem - Above Meadow Cave": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A30AA8, 26
+    ),
+    "VoA Blue Gem - Cheetah Village": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A30A74, 27
+    ),
+    "VoA Blue Gem - Between Passageway and Hidden Area": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A3219C, 28
+    ),
+    "VoA Blue Gem - On Top of Platform Near Island": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A309D8, 29
+    ),
+    "VoA Blue Gem - Right of Big Waterfall": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A309A4, 30
+    ),
+    "VoA Blue Gem - Near Raft": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A30970, 31
+    ),
+    "VoA Blue Gem - Behind Supply Cave": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A308D4, 32
+    ),
+    "VoA Blue Gem - Near Cheetah Village": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A30A40, 33
+    ),
+    "VoA Blue Gem - Under Platform Near Island": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A30A0C, 34
+    ),
+    "VoA Blue Gem - Left of Big Waterfall": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A3093C, 35
+    ),
+    "VoA Blue Gem - Near Supply Cave": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 30, 1, 0x00A30908, 36
+    ),
+    "DC Blue Gem - First Save Point": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 40, 1, 0x00A310F4, 37
+    ),
+    "DC Blue Gem - Behind Catapult": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 40, 2, 0x00A31058, 38
+    ),
+    # This one is weird; despite being in Sector 0, the script that gives the flags is in Sector 2
+    # In vanilla, you can get infinite XP if you: load Sector 3 -> destroy the gem -> save -> reload -> repeat
+    "DC Blue Gem - Near Armor Chest": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 40, 0, 0x00A31024, 39
+    ),
+    "DC Blue Gem - Behind Shadow Gate Near Doors": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 40, 3, 0x00A30F54, 40
+    ),
+    "DC Blue Gem - Above Fire": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 40, 1, 0x00A30E1C, 41
+    ),
+    "DC Blue Gem - Near Torches Gate": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 40, 1, 0x00A30DE8, 42
+    ),
+    "DC Blue Gem - Beginning of Ramparts": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 40, 0, 0x00A30DB4, 43
+    ),
+    "DC Blue Gem - Broken Stairs Top": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 40, 0, 0x00A30D80, 44
+    ),
+    "DC Blue Gem - Broken Stairs Bottom": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 40, 0, 0x00A30D4C, 45
+    ),
+    "RoW Blue Gem - Left Path Platform Under Trap": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 60, 2, 0x00A2FA34, 46
+    ),
+    "RoW Blue Gem - Right Path Between Malefor Mural and Lever": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 60, 1, 0x00A2FC3C, 47
+    ),
+    "RoW Blue Gem - Bridge Left": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 60, 0, 0x00A2F894, 48
+    ),
+    "RoW Blue Gem - Bridge Right": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 60, 0, 0x00A2F8C8, 49
+    ),
+    "RoW Blue Gem - Up Right Path Near Key": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 60, 1, 0x00A2F860, 50
+    ),
+    "RoW Blue Gem - Left Path Long Platform": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 60, 2, 0x00A2F82C, 51
+    ),
+    "RoW Blue Gem - Left Path Round Platform": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 60, 2, 0x00A2F7F8, 52
+    ),
+    "RoW Blue Gem - Left Path Near Wallrun": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 60, 2, 0x00A2F7C4, 53
+    ),
+    "RoW Blue Gem - Left Path Near Trap": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 60, 2, 0x00A2F790, 54
+    ),
+    "RoW Blue Gem - Right Path Near Malefor Mural": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 60, 1, 0x00A2F75C, 55
+    ),
+    "RoW Blue Gem - Right Path Near Tuning Forks": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 60, 1, 0x00A2F728, 56
+    ),
+    "RoW Blue Gem - Right Path Near Lever": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 60, 1, 0x00A2F6F4, 57
+    ),
+    "RoW Blue Gem - Left Path Small Pillar": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 60, 2, 0x00A2F4B8, 58
+    ),
+    "Dam Blue Gem - Near Save Point Left": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 80, 0, 0x00A32A58, 59
+    ),
+    "Dam Blue Gem - Near Save Point Right": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 80, 0, 0x00A327E8, 60
+    ),
+    "Dam Blue Gem - Middle": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 80, 1, 0x00A3240C, 61
+    ),
+    "Dam Blue Gem - Near Earth Wall": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 80, 2, 0x00A323D8, 62
+    ),
+    "Dam Blue Gem - Top": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 80, 2, 0x00A323A4, 63
+    ),
+    "Destroyer Blue Gem - Right Wrist Left": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 90, 1, 0x00A332AC, 64
+    ),
+    "Destroyer Blue Gem - Right Wrist Right": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 90, 1, 0x00A334B4, 65
+    ),
+    "Destroyer Blue Gem - Right Shoulder Left": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 90, 2, 0x00A33418, 66
+    ),
+    "Destroyer Blue Gem - Right Shoulder Right": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 90, 2, 0x00A33278, 67
+    ),
+    "Destroyer Blue Gem - Left Arm": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 90, 1, 0x00A31D58, 68
+    ),
+    "Destroyer Blue Gem - Hip Near Enemies": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 90, 1, 0x00A331A8, 69
+    ),
+    "Destroyer Blue Gem - Hip Near Dark Crystal": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 90, 1, 0x00A33174, 70
+    ),
+    "Destroyer Blue Gem - Under Right Armpit": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 90, 2, 0x00A33140, 71
+    ),
+    "BL Blue Gem - Bridge Before Last Ring Right": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 100, 2, 0x00A33DD8, 72
+    ),
+    "BL Blue Gem - Last Ring Area Far Right": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 100, 2, 0x00A338F8, 73
+    ),
+    "BL Blue Gem - Last Ring Area Far Left": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 100, 2, 0x00A338C4, 74
+    ),
+    "BL Blue Gem - After Last Ring Left": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 100, 2, 0x00A34014, 75
+    ),
+    "BL Blue Gem - Bridge Before Last Ring Left": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 100, 2, 0x00A336BC, 76
+    ),
+    "BL Blue Gem - After Last Ring Right": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 100, 2, 0x00A33CA0, 77
+    ),
+    "BL Blue Gem - Before Third Ring Middle": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 100, 1, 0x00A32CC8, 78
+    ),
+    "BL Blue Gem - After Third Ring": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 100, 1, 0x00A33A30, 79
+    ),
+    "BL Blue Gem - Before Third Ring Left": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 100, 1, 0x00A33994, 80
+    ),
+    "BL Blue Gem - Before Third Ring Right": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 100, 1, 0x00A32C94, 81
+    ),
+    "FI Blue Gem - Big Bonus Island Ground": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A3233C, 82
+    ),
+    "FI Blue Gem - Lower Save Point Island Near Torch": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A32AC0, 83
+    ),
+    "FI Blue Gem - Big Bonus Island Middle": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A33758, 84
+    ),
+    "FI Blue Gem - Big Bonus Island Left": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A32370, 85
+    ),
+    "FI Blue Gem - Big Bonus Island Top": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A33654, 86
+    ),
+    "FI Blue Gem - Big Bonus Island Right": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A32100, 87
+    ),
+    "FI Blue Gem - Small Island Behind Wyvern Elite": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A307D0, 88
+    ),
+    "FI Blue Gem - Troll Island Top": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 2, 0x00A318E0, 89
+    ),
+    "FI Blue Gem - Above Doors": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A30768, 90
+    ),
+    "FI Blue Gem - Wyvern Elite Island": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A30804, 91
+    ),
+    "FI Blue Gem - Lower Save Point Island": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A31810, 92
+    ),
+    "FI Blue Gem - Torch Island Near Mana Gem": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A31844, 93
+    ),
+    "FI Blue Gem - Small Island Near Torch": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A31878, 94
+    ),
+    "FI Blue Gem - Big Island Near Doors": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A318AC, 95
+    ),
+    "FI Blue Gem - Hero Grublin Elite Island Middle": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 2, 0x00A31FFC, 96
+    ),
+    "FI Blue Gem - Hero Grublins": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 1, 0x00A33550, 97
+    ),
+    "FI Blue Gem - Hero Grublin Elite Island Top": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 2, 0x00A3079C, 98
+    ),
+    "FI Blue Gem - Troll Island Left": DotDLocationData(
+        DotDLocationType.BLUE_GEM, 110, 2, 0x00A32030, 99
+    ),
+    "Catacombs Health Gem": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 10, 0, 0x00A2F2B0, 101
+    ),
+    "TF Health Gem": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 20, 1, 0x00A2EF08, 102
+    ),
+    "VoA Health Gem - Big Oak": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 30, 1, 0x00A31D24, 103
+    ),
+    "VoA Health Gem - Near Elite": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 30, 1, 0x00A31CF0, 104
+    ),
+    "VoA Health Gem - Hermit Area Tunnels": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 30, 2, 0x00A32D64, 105
+    ),
+    "DC Health Gem - Behind Bottom Shadow Gate Near Fire": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 40, 1, 0x00A31190, 106
+    ),
+    "DC Health Gem - Torches": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 40, 1, 0x00A3115C, 107
+    ),
+    "DC Health Gem - Ramparts Left": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 40, 2, 0x00A30FF0, 108
+    ),
+    "AotG Health Gem": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 50, 1, 0x00A31DF4, 109
+    ),
+    "RoW Health Gem - Right Path Behind Vines": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 60, 1, 0x00A2FC08, 110
+    ),
+    "RoW Health Gem - Left Path Trap": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 60, 2, 0x00A2FB6C, 111
+    ),
+    "RoW Health Gem - Up Right Path Near Key": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 60, 1, 0x00A2FBA0, 112
+    ),
+    "Dam Health Gem - Behind Shadow Gate After Hero Orc": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 80, 2, 0x00A32718, 113
+    ),
+    "Dam Health Gem - Behind Left Shadow Gate": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 80, 1, 0x00A32884, 114
+    ),
+    "Destroyer Health Gem - Right Arm": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 90, 2, 0x00A333E4, 115
+    ),
+    "Destroyer Health Gem - Left Arm": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 90, 1, 0x00A3351C, 116
+    ),
+    "BL Health Gem - Before Third Ring": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 100, 1, 0x00A32BF8, 117
+    ),
+    "BL Health Gem - Elite": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 100, 1, 0x00A32C2C, 118
+    ),
+    "FI Health Gem - Big Bonus Island": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 110, 1, 0x00A33724, 119
+    ),
+    "FI Health Gem - Hero Grublin Elite Island": DotDLocationData(
+        DotDLocationType.HEALTH_GEM, 110, 2, 0x00A32064, 120
+    ),
+    "Catacombs Mana Gem": DotDLocationData(
+        DotDLocationType.MANA_GEM, 10, 3, 0x00A2F2E4, 201
+    ),
+    "TF Mana Gem - Near Crystals": DotDLocationData(
+        DotDLocationType.MANA_GEM, 20, 1, 0x00A2F450, 202
+    ),
+    "TF Mana Gem - Before Wind Tunnel": DotDLocationData(
+        DotDLocationType.MANA_GEM, 20, 1, 0x00A2EF3C, 203
+    ),
+    "VoA Mana Gem - Behind Gate": DotDLocationData(
+        DotDLocationType.MANA_GEM, 30, 1, 0x00A31BEC, 204
+    ),
+    "VoA Mana Gem - Near Hermit": DotDLocationData(
+        DotDLocationType.MANA_GEM, 30, 2, 0x00A31BB8, 205
+    ),
+    "VoA Mana Gem - Island": DotDLocationData(
+        DotDLocationType.MANA_GEM, 30, 1, 0x00A31B1C, 206
+    ),
+    "DC Mana Gem - Near Pool Wheel": DotDLocationData(
+        DotDLocationType.MANA_GEM, 40, 1, 0x00A31128, 207
+    ),
+    "DC Mana Gem - Ramparts Right": DotDLocationData(
+        DotDLocationType.MANA_GEM, 40, 2, 0x00A30FBC, 208
+    ),
+    "AotG Mana Gem": DotDLocationData(
+        DotDLocationType.MANA_GEM, 50, 2, 0x00A31F60, 209
+    ),
+    "RoW Mana Gem - Up Right Path After Falling Stones": DotDLocationData(
+        DotDLocationType.MANA_GEM, 60, 1, 0x00A2FBD4, 210
+    ),
+    "RoW Mana Gem - Left Path Behind Vines": DotDLocationData(
+        DotDLocationType.MANA_GEM, 60, 2, 0x00A2FB38, 211
+    ),
+    "RoW Mana Gem - Up Left Path Behind Shadow Gate": DotDLocationData(
+        DotDLocationType.MANA_GEM, 60, 2, 0x00A2FB04, 212
+    ),
+    "Dam Mana Gem - Wooden Platform": DotDLocationData(
+        DotDLocationType.MANA_GEM, 80, 1, 0x00A32648, 213
+    ),
+    "Dam Mana Gem - Behind Earth Wall": DotDLocationData(
+        DotDLocationType.MANA_GEM, 80, 2, 0x00A326E4, 214
+    ),
+    "Destroyer Mana Gem - Right Arm": DotDLocationData(
+        DotDLocationType.MANA_GEM, 90, 2, 0x00A3344C, 215
+    ),
+    "Destroyer Mana Gem - Mouth": DotDLocationData(
+        DotDLocationType.MANA_GEM, 90, 3, 0x00A317A8, 216
+    ),
+    "BL Mana Gem - Under Bridge": DotDLocationData(
+        DotDLocationType.MANA_GEM, 100, 2, 0x00A3392C, 217
+    ),
+    "BL Mana Gem - Hero Orc": DotDLocationData(
+        DotDLocationType.MANA_GEM, 100, 1, 0x00A32C60, 218
+    ),
+    "BL Mana Gem - Under Last Ring Area": DotDLocationData(
+        DotDLocationType.MANA_GEM, 100, 2, 0x00A33960, 219
+    ),
+    "FI Mana Gem": DotDLocationData(
+        DotDLocationType.MANA_GEM, 110, 1, 0x00A32A8C, 220
+    ),
+    "Catacombs Elite": DotDLocationData(
+        DotDLocationType.ELITE, 10, 3, 0x00A3052C, 301
+    ),
+    "TF Elite": DotDLocationData(
+        DotDLocationType.ELITE, 20, 1, 0x00A2ED00, 302
+    ),
+    "VoA Elite": DotDLocationData(
+        DotDLocationType.ELITE, 30, 1, 0x00A319E4, 303
+    ),
+    "RoW Elite": DotDLocationData(
+        DotDLocationType.ELITE, 60, 0, 0x00A2F484, 304
+    ),
+    "Dam Elite": DotDLocationData(
+        DotDLocationType.ELITE, 80, 2, 0x00A325E0, 305
+    ),
+    "BL Elite": DotDLocationData(
+        DotDLocationType.ELITE, 100, 1, 0x00A3407C, 306
+    ),
+    "FI Elite - Wyvern": DotDLocationData(
+        DotDLocationType.ELITE, 110, 1, 0x00A3337C, 307
+    ),
+    "FI Elite - Hero Grublin": DotDLocationData(
+        DotDLocationType.ELITE, 110, 2, 0x00A319B0, 308
+    ),
+    "TF Armor Chest - Behind Vines": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 20, 1, 0x00A2F040, 401
+    ),
+    "TF Armor Chest - Near Elite": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 20, 1, 0x00A2F00C, 402
+    ),
+    "VoA Armor Chest - Above Meadow Cave": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 30, 1, 0x00A31C54, 403
+    ),
+    "VoA Armor Chest - Meadow": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 30, 3, 0x00A31C88, 404
+    ),
+    "VoA Armor Chest - Big Waterfall": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 30, 1, 0x00A31CBC, 405
+    ),
+    "VoA Armor Chest - Hermit": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 30, 2, 0x00A32D30, 406
+    ),
+    "DC Armor Chest - Behind Top Shadow Gate Near Fire": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 40, 1, 0x00A310C0, 407
+    ),
+    "DC Armor Chest - Near Second Save Point": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 40, 0, 0x00A3108C, 408
+    ),
+    "DC Armor Chest - Troll": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 40, 3, 0x00A30F88, 409
+    ),
+    "AotG Armor Chest": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 50, 0, 0x00A31E28, 410
+    ),
+    "RoW Armor Chest - Up Right Path Under Earth Slab": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 60, 1, 0x00A2FAD0, 411
+    ),
+    "RoW Armor Chest - Left Path Near Key": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 60, 2, 0x00A2FA9C, 412
+    ),
+    "Dam Armor Chest - Right Pillar": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 80, 1, 0x00A32578, 413
+    ),
+    "Dam Armor Chest - Hero Orc": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 80, 2, 0x00A32614, 414
+    ),
+    "Destroyer Armor Chest - Right Arm": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 90, 2, 0x00A33480, 415
+    ),
+    "Destroyer Armor Chest - Torso": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 90, 1, 0x00A334E8, 416
+    ),
+    "BL Armor Chest - Orcs": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 100, 1, 0x00A33EA8, 417
+    ),
+    "BL Armor Chest - Behind Dark Crystal": DotDLocationData(
+        DotDLocationType.ARMOR_CHEST, 100, 2, 0x00A34180, 418
+    ),
+    "The Catacombs Cleared": DotDLocationData(
+        DotDLocationType.LEVEL_CLEAR, 10, 4, 0x009FECD3, 501
+    ),
+    "Twilight Falls Cleared": DotDLocationData(
+        DotDLocationType.LEVEL_CLEAR, 20, 1, 0x009FECD4, 502
+    ),
+    "Valley of Avalar Cleared": DotDLocationData(
+        DotDLocationType.LEVEL_CLEAR, 30, 1, 0x009FECD5, 503
+    ),
+    "Dragon City Cleared": DotDLocationData(
+        DotDLocationType.LEVEL_CLEAR, 40, 3, 0x009FECD6, 504
+    ),
+    "Attack of the Golem Cleared": DotDLocationData(
+        DotDLocationType.LEVEL_CLEAR, 50, 4, 0x009FECD7, 505
+    ),
+    "Ruins of Warfang Cleared": DotDLocationData(
+        DotDLocationType.LEVEL_CLEAR, 60, 0, 0x009FECD8, 506
+    ),
+    "The Dam Cleared": DotDLocationData(
+        DotDLocationType.LEVEL_CLEAR, 80, 2, 0x009FECDA, 507
+    ),
+    "The Destroyer Cleared": DotDLocationData(
+        DotDLocationType.LEVEL_CLEAR, 90, 3, 0x009FECDB, 508
+    ),
+    "Burned Lands Cleared": DotDLocationData(
+        DotDLocationType.LEVEL_CLEAR, 100, 2, 0x009FECDC, 509
+    ),
+    "Floating Islands Cleared": DotDLocationData(
+        DotDLocationType.LEVEL_CLEAR, 110, 2, 0x009FECDD, 510
+    ),
+    # "Spyro Gallery Unlock": DotDLocationData(
+    #    DotDLocationType.GALLERY, 00, 0, 0x009FECDF, 601
+    #),
+    # "Cynder Gallery Unlock": DotDLocationData(
+    #    DotDLocationType.GALLERY, 00, 0, 0x009FECE0, 602
+    #),
+    "Alliance Gallery Unlock": DotDLocationData(
+        DotDLocationType.GALLERY, 00, 0, 0x009FECE1, 603
+    ),
+    "Scenery Gallery Unlock": DotDLocationData(
+        DotDLocationType.GALLERY, 00, 0, 0x009FECE3, 604
+    ),
+    "Objective Complete - Reach the Enchanted Forest": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 20, 1, 0x00A618D0, 701
+    ),
+    "Objective Complete - Save the Cheetah Village": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 30, 1, 0x00A76400, 702
+    ),
+    "Objective Complete - Find Meadow": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 30, 3, 0x00A76402, 703
+    ),
+    "Objective Complete - Find the Hermit": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 30, 2, 0x00A76403, 704
+    ),
+    "Objective Complete - Find the Supply Cave": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 30, 1, 0x00A76404, 705
+    ),
+    "Objective Complete - Find the Raft": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 30, 1, 0x00A76406, 706
+    ),
+    "Objective Complete - Bring the Raft to Meadow": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 30, 1, 0x00A76407, 707
+    ),
+    "Objective Complete - Extinguish the Fire": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 40, 1, 0x00A76420, 708
+    ),
+    "Objective Complete - Fill the Pool with Water": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 40, 1, 0x00A76421, 709
+    ),
+    "Objective Complete - Find a Bucket": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 40, 1, 0x00A76422, 710
+    ),
+    "Objective Complete - Protect the Catapult": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 40, 2, 0x00A76423, 711
+    ),
+    "Objective Complete - Destroy the Siege Tower (first)": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 40, 2, 0x00A76424, 712
+    ),
+    "Objective Complete - Escort the Artillery Mole to the Catapult": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 40, 2, 0x00A76425, 713
+    ),
+    "Objective Complete - Destroy the Siege Tower (second)": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 40, 2, 0x00A76426, 714
+    ),
+    "Objective Complete - Destroy the last two Siege Towers": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 40, 2, 0x00A76427, 715
+    ),
+    "Objective Complete - Close the City Gates": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 40, 2, 0x00A76428, 716
+    ),
+    "Objective Complete - Open the Gates to the Ruins of Warfang": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 60, 0, 0x00A734D0, 717
+    ),
+    "Objective Complete - Open the Floodgates to the Dam": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 80, 1, 0x00A77AB1, 718
+    ),
+    "Objective Complete - Open the Main Floodgate": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 80, 2, 0x00A77AB3, 719
+    ),
+    "Objective Complete - Destroy all the crystals of the Destroyer": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 90, 3, 0x00A77AD0, 720
+    ),
+    "Objective Complete - Reach the Volcano": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 100, 2, 0x00A77AF1, 721
+    ),
+    "Objective Complete - Torches Lit 8/8": DotDLocationData(
+        DotDLocationType.OBJECTIVE, 110, 1, 0x00A77B12, 722
+    ),
 }
 
 # Each Location instance must correctly report the "game" it belongs to.
@@ -453,7 +668,7 @@ class DotDLocation(Location):
 # Note: There is a minor typing quirk here. Soem functions want location addresses to be an "int | None",
 # so, while our function here only ever returns dict[str, int], we annotate it as dict[str, int | None].
 def get_location_names_with_ids(location_names: list[str]) -> dict[str, int | None]:
-    return {location_name: LOCATION_NAME_TO_ID[location_name] for location_name in location_names}
+    return {location_name: LOCATION_TABLE[location_name].id for location_name in location_names}
 
 def create_all_locations(world: DotDWorld) -> None:
     create_regular_locations(world)

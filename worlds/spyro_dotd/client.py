@@ -2,26 +2,20 @@ from __future__ import annotations
 
 import asyncio
 import time
-import random
-from typing import TYPE_CHECKING, Any, Dict, Set, Optional
+import Utils
+from typing import TYPE_CHECKING, Any, Set, Optional
 
 if TYPE_CHECKING:
     import kvui
 
-from enum import Enum
-
-from worlds.AutoWorld import World
 from NetUtils import ClientStatus, NetworkItem
-from CommonClient import CommonContext, ClientCommandProcessor, server_loop, gui_enabled, logger
+from CommonClient import server_loop, gui_enabled, logger
 
 
-from .items import DotDItem, ITEM_NAME_TO_ID
 from .elite_elements import DEFAULT_ELITE_ELEMENTS, ELITE_ELEMENT_TO_BASE_DURABILITY, \
     ELITE_ELEMENT_TO_GLOW_COLOR, ELITE_ELEMENT_TO_MASK_COLOR, \
     ELITE_NAME_TO_GLOW_SIZE, ENEMY_NAME_TO_ID, LEVEL_NAME_TO_ELITES
-from .options import DotDOptions
-from .world import DotDWorld
-from .locations import LOCATION_FLAG_ADDRESS_TO_NAME, LOCATION_NAME_TO_ID
+from .locations import LOCATION_TABLE, DotDLocationType
 from .pcsx2_interface.pine import Pine, struct
 from .patches import *
 
@@ -54,11 +48,10 @@ ADDR_MANA_GEMS_COLLECTED = 0x9FEB7C
 ADDR_BONUS_HP_PER_UPGRADE = 0x9FEADC
 ADDR_BONUS_MANA_PER_UPGRADE = 0x9FEAF4
 ADDR_CURRENT_LEVEL = 0x9FE274
-ADDR_NEXT_LEVEL = 0x9FE278
+ADDR_CURRENT_SECTOR = 0x9F5818
 ADDR_PAUSE_FLAG = 0x7B7670
 ADDR_CKS08GAMESTRUCTURE = 0x9FEA90
 ADDR_CURRENT_LEVEL = 0x9FE274
-ADDR_NEXT_LEVEL = 0x9FE278
 ADDR_MENU_VALUE = 0x9FE308
 
 # EXP Buckets
@@ -125,6 +118,7 @@ CLASS_PTR_CKS08GAMESTRUCTURE = 0x00788330
 CLASS_PTR_CKHKS08HERO = 0x00786B60
 CLASS_PTR_CKS08ENEMYELEMENTPOOL = 0x00785760
 CLASS_PTR_CNODE = 0x00778AC0
+CLASS_PTR_CKHKS08CRUMBLYZONEMULTISTATE = 0x007926C0
 
 # Element Rando scratch addresses
 ADDR_FIRE_UNLOCKED = 0x00A6C6A0
@@ -313,7 +307,7 @@ class MemoryReader:
         return self._safe_op(lambda: self.client.get_game_id())
 
 
-class DotDContext(CommonContext):
+class DotDContext(SuperContext):
     game = "The Legend of Spyro: Dawn of the Dragon"
 
     def __init__(self, server_address, password):
@@ -334,6 +328,7 @@ class DotDContext(CommonContext):
         self.elite_elements: dict[str, list[str]] = DEFAULT_ELITE_ELEMENTS.copy()
 
         self.current_level = None
+        self.current_sector = 0
         self.last_menu_value = b"\x00"
 
         # Pointers to useful game objects, such as hero data
@@ -381,6 +376,7 @@ class DotDContext(CommonContext):
         self.hyper_enemies = False
         self.enemy_health = 0
         self.random_elite_elements = 0
+        self.gem_color_matches_item = False
         self.fix_broken_armors = False
         self.spawn_with_full_restore = False
 
@@ -498,6 +494,9 @@ class DotDContext(CommonContext):
             if elems:
                 self.elite_elements = elems
 
+            # Gem Color Matches Item
+            self.gem_color_matches_item = bool(args["slot_data"].get("gem_color_matches_item", 0))
+
             # Fix Broken Armors
             self.fix_broken_armors = bool(args["slot_data"].get("fix_broken_armors", 0))
 
@@ -517,6 +516,7 @@ class DotDContext(CommonContext):
 
             # Set current level to None to reinit the level data / refetch pointers
             self.current_level = None
+            self.current_sector = 0
 
             if self.memory.is_connected and self.check_game_version():
                 # In case a wrong game was loaded previously so that operations can resume
@@ -532,11 +532,14 @@ class DotDContext(CommonContext):
                     if scratch_addr:
                         self.memory.write_bytes(scratch_addr, b"\x01")
 
-            # Begin to cache all gem locations for coloring
-            self.send_msgs([{
-                "cmd": "LocationScouts",
-                "locations": [i for i in range(1,100)] + [i for i in range(101,121)] + [i for i in range(201, 221)]
-            }])
+            if self.gem_color_matches_item:
+                # Begin to cache all gem locations for coloring
+                # Need to await this otherwise it prints an error and doesn't work
+                # TWW's solution was to use async_start
+                Utils.async_start(self.send_msgs([{
+                    "cmd": "LocationScouts",
+                    "locations": [i for i in range(1,100)] + [i for i in range(101,121)] + [i for i in range(201, 221)]
+                }]))
 
         elif cmd == "ReceivedItems":
             try:
@@ -565,6 +568,7 @@ class DotDContext(CommonContext):
             # This package only runs when a LocationScouts is received and acknowledged by the server
             # As such, since we only use LocationScouts once, we can safely assume it's the stuff for the gems cache
             self._gem_location_runtime_cache = args["locations"]
+            self.current_sector = 0
 
 
     # ------------------------------------------------------------------
@@ -974,102 +978,98 @@ class DotDContext(CommonContext):
 
                     # Mask geometry color
                     if (addr_cnode := self.memory.read_pointer(addr_cks08enemyelement + 0x4C)):
-                        success = self.edit_cnode_texture(addr_cnode, 0, ELITE_ELEMENT_TO_MASK_COLOR.get(element_name))
+                        success = self.edit_cnode_color(addr_cnode, ELITE_ELEMENT_TO_MASK_COLOR.get(element_name), True)
 
         if not success:
             print(f"Could not properly edit {element_name} mask data for {elite_name}.")
         return success
 
-    def edit_cnode_texture(self, addr_cnode: int, ptr_texture: int, color: bytes = bytes([0xFF, 0xFF, 0xFF])) -> bool:
+    # ------------------------------------------------------------------
+    # Color change for Elite masks/gems
+    # ------------------------------------------------------------------
+    def edit_cnode_color(self, addr_cnode: int, color: bytes, no_texture: bool = False) -> bool:
         """
-        Edit the texture pointer of a CNode object and its color blend (defaults to white).
+        Edit the color of a CNode object, with the option to null the texture pointer.
         The game is perfectly fine with null texture pointers and will render a solid
         color based on the color blend value.
         """
         success = False
         # CNode -> CGeometry -> CMaterial -> something related to texture -> the texture
         # The RGB value for the color blend is in the CGeometry object
-        if self.memory.read_u32(addr_cnode) == CLASS_PTR_CNODE:
+        if (is_cnode := self.memory.read_u32(addr_cnode) == CLASS_PTR_CNODE):
             if (addr_cgeometry := self.memory.read_pointer(addr_cnode + 0x1C)):
-                if (addr_cmaterial := self.memory.read_pointer(addr_cgeometry + 0x24)):
-                    if (addr_something_texture := self.memory.read_pointer(addr_cmaterial + 0x4)):
-                        self.memory.write_u32(addr_something_texture, ptr_texture)
-                        self.memory.write_bytes(addr_cgeometry + 0x20, color)
-                        success = True
-                        print(f"Set texture pointer {hex(ptr_texture)} and color {bytes.hex(color)} for CNode object at {hex(addr_cnode)}.")
+                self.memory.write_bytes(addr_cgeometry + 0x20, color)
+                print(f"Set color {bytes.hex(color)} for CNode object at {hex(addr_cnode)}.")
+
+                if no_texture:
+                    if (addr_cmaterial := self.memory.read_pointer(addr_cgeometry + 0x24)):
+                        if (addr_something_texture := self.memory.read_pointer(addr_cmaterial + 0x4)):
+                            self.memory.write_u32(addr_something_texture, 0x0)
+                            print(f"Set texture pointer to 0x0 for CNode object at {hex(addr_cnode)}.")
+                            success = True
+                else:
+                    success = True
 
         if not success:
-            print(f"Could not edit CNode texture at address {hex(addr_cnode)}.")
+            if is_cnode:
+                print(f"Failed to edit data for CNode object at {hex(addr_cnode)}.")
+            else:
+                print(f"{hex(addr_cnode)} is not a CNode object.")
+                
         return success
 
-    def get_gem_item_data(self) -> dict[str, list[NetworkItem]] | None:
+    def get_gem_item_data(self) -> dict[str, NetworkItem]:
         """
-        Returns a list of NetworkItems found at gem locations in the current level sorted by type
-        Will be used to color the locations based on the flags of the NetworkItem, which contains classification data
+        Returns a dict of location names and NetworkItems found at gem locations in the current level and sector.
+        Will be used to color the locations based on the flags of the NetworkItem, which contains classification data.
         """
-        if self.current_level == "Catacombs":
-            return {
-                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range (1,11)],
-                "health": [gem for gem in self._gem_location_runtime_cache if gem.location == 101],
-                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location == 201]
-            }
-        elif self.current_level == "Twilight Falls":
-            return {
-                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(11, 18)],
-                "health": [gem for gem in self._gem_location_runtime_cache if gem.location == 102],
-                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(202, 204)]
-            }
-        elif self.current_level == "Valley of Avalar":
-            return {
-                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(18, 37)],
-                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(103, 106)],
-                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(204, 207)]
-            }
-        elif self.current_level == "Dragon City":
-            return {
-                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(37, 46)],
-                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(106, 109)],
-                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(207, 209)]
-            }
-        elif self.current_level == "Attack of the Golem":
-            return {
-                "blue": [],
-                "health": [gem for gem in self._gem_location_runtime_cache if gem.location == 109],
-                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location == 209]
-            }
-        elif self.current_level == "Ruins of Warfang":
-            return {
-                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(46, 59)],
-                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(110, 113)],
-                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(210, 213)]
-            }
-        elif self.current_level == "The Dam":
-            return {
-                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(59, 64)],
-                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(113, 115)],
-                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(213, 215)]
-            }
-        elif self.current_level == "The Destroyer":
-            return {
-                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(64, 72)],
-                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(115, 117)],
-                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(215, 217)]
-            }
-        elif self.current_level == "Burned Lands":
-            return {
-                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(72, 82)],
-                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(117, 119)],
-                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location in range(217, 220)]
-            }
-        elif self.current_level == "Floating Islands":
-            return {
-                "blue": [gem for gem in self._gem_location_runtime_cache if gem.location in range(82, 100)],
-                "health": [gem for gem in self._gem_location_runtime_cache if gem.location in range(119, 121)],
-                "magic": [gem for gem in self._gem_location_runtime_cache if gem.location == 220]
-            }
-        else:
-            # In a level without gems
-            return None
+        gems: dict[str, NetworkItem] = {}
+        for location_name, location_data in LOCATION_TABLE.items():
+            level_name = LEVEL_ID_TO_NAME.get(location_data.level_id)
+            if level_name is not None and level_name == self.current_level:
+                # Sector 0 gems are always loaded in the level, no matter which sector we start in
+                if location_data.sector == self.current_sector or location_data.sector == 0:
+
+                    for net_item in self._gem_location_runtime_cache:
+                        if net_item.location == location_data.id:
+                            gems[location_name] = net_item
+                            break
+
+        return gems
+
+    def edit_gem_color(self, addr_module, color: bytes):
+        """
+        Edit the color of a gem and its base, starting from its module address.
+        """
+        successes = 0
+        # From the module, we have an array of objects affected by the module. 8 max, though with gems
+        # we shouldn't really get more than 1 or 2 (ex : gem in RoW despawns vines too). We want a
+        # CKHkS08CrumblyZoneMultiState object (hook for the gem). Then at offset 0x1C is a pointer to a
+        # CSGBranch object, from which we can get all nodes for that gem (each node points to the next one).
+        # Sometimes the CSGBranch points directly to the first node (like in loading screens or when the
+        # gem is destroyed/hidden), sometimes it points to a CKBoundingSphere, which itself thankfully points
+        # to the first node at the same offset (0x8). Not sure if the gem part is always the first node.
+        if (addr_array := self.memory.read_pointer(addr_module + 0xC)):
+            nb_objects_affected = self.memory.read_u32(addr_module + 0x14)
+            # If this number is incorrect then this is definitely not the right spot/level
+            if nb_objects_affected > 0 and nb_objects_affected <= 8:
+                print(f"{nb_objects_affected} object(s) affected by module {hex(addr_module)}.")
+
+                for i in range(0, nb_objects_affected):
+                    addr_obj = self.memory.read_u32(addr_array + (i * 0x10))
+                    if self.memory.read_u32(addr_obj) == CLASS_PTR_CKHKS08CRUMBLYZONEMULTISTATE:
+                        print(f"CKHkS08CrumblyZoneMultiState object address : {hex(addr_obj)}.")
+                        if (addr_csgbranch := self.memory.read_pointer(addr_obj + 0x1C)):
+                            if (addr_cnode := self.memory.read_pointer(addr_csgbranch + 0x18)):
+
+                                while addr_cnode is not None:
+                                    # edit_cnode_color() checks if its a CNode first so if we
+                                    # send the CKBoundingSphere it just ignores it and returns false
+                                    successes += self.edit_cnode_color(addr_cnode, color)
+                                    # Read the next CNode, null on the last
+                                    addr_cnode = self.memory.read_pointer(addr_cnode + 0x8)
+
+        return successes == 2   #2 nodes, 2 successes, if there's more or less we have a problem
 
 
 # ---------------------------------------------------------------------------
@@ -1117,18 +1117,28 @@ async def location_watcher(ctx: DotDContext):
                 await asyncio.sleep(1.0)
                 continue
 
-            for address, location_name in LOCATION_FLAG_ADDRESS_TO_NAME.items():
+            for location_name, location_data in LOCATION_TABLE.items():
                 try:
-                    data = ctx.memory.read_bytes(address, 1)
+                    data = ctx.memory.read_bytes(location_data.address, 1)
                     if data is None:
                         continue
-                    collected = int.from_bytes(data, byteorder="little")
+                    value = int.from_bytes(data, byteorder="little")
                 except Exception as e:
                     print(f"Error in location_watcher: {e}")
                     continue
 
-                if (collected == 1 and not "Objective" in location_name) or collected == 2:
-                    location_id = LOCATION_NAME_TO_ID[location_name]
+                collected = False
+                match(location_data.type):
+                    case DotDLocationType.LEVEL_CLEAR | DotDLocationType.GALLERY:
+                        collected = value == 1
+                    case DotDLocationType.OBJECTIVE:
+                        collected = value == 2
+                    case _:
+                        # Gems, Elites and Armor Chests are all modules
+                        collected = value == 0xCF
+
+                if collected:
+                    location_id = location_data.id
                     if location_id not in ctx.checked_locations:
                         print(f"Check found: {location_name}")
                         ctx.checked_locations.add(location_id)
@@ -1243,12 +1253,13 @@ async def goal_watcher(ctx: DotDContext):
 
 async def level_watcher(ctx: DotDContext):
     """
-    Everything that needs to be edited once per level load is done here.
-    Once the level ID changes from FFFFFFFF to a valid level,
-    it means the game is done reading the level files and deserializing objects,
-    and the rest of the loading screen is spent just initializing states and stuff.
-    Data that was never meant to be overwritten once loaded is already loaded in memory at this point
-    and can be freely edited. Changes will last for as long as the level is loaded.
+    Everything that needs to be edited once per level or sector load is done here.
+    Once the level ID changes from FFFFFFFF to a valid level, it means the game is done
+    reading the Sector 0 files and deserializing objects, and the rest of the loading screen
+    is spent initializing states and stuff and loading an actual sector.
+    Sector 0 data that was never meant to be overwritten once loaded is already loaded
+    in memory at this point and can be freely edited, and changes will last for as long
+    as the level is loaded, but data for other sectors will be lost on sector change.
     Pointers to dynamic objects that need to be used later such as the Hero data are also fetched here.
     Patches and items are restored on the Main Menu when necessary.
     """
@@ -1259,6 +1270,7 @@ async def level_watcher(ctx: DotDContext):
 
                 if curr_level is None or curr_level == 0xFFFFFFFF:
                     ctx.current_level = None
+                    ctx.current_sector = 0
                     ctx.addr_spyro_hero = None
                     ctx.addr_cynder_hero = None
                     if ctx._wall_climbing_setter_task and not ctx._wall_climbing_setter_task.done():
@@ -1294,31 +1306,7 @@ async def level_watcher(ctx: DotDContext):
                             print("[Level Watcher] Dragons detected")
                             ctx.full_restore()
 
-                        # If we've gotten this far we know that we're in a playable level, which means gems have loaded and we can change their colors
-                        gems_in_this_level = ctx.get_gem_item_data()
-
-                        if gems_in_this_level != None:  # Just in case, still guard. Malefor's Lair doesn't have gems.
-                            for gem_type, gem_list in gems_in_this_level.items():
-                                for net_item in gem_list:
-                                    if bool(net_item.flags & 0b000):
-                                        # Filler Item is here
-                                        # ctx.edit_cnode_texture(CYAN)
-                                        pass
-                                    elif bool(net_item.flags & 0b001):
-                                        # Progression Item is here
-                                        # ctx.edit_cnode_texture(PURPLE/PINK)
-                                        pass
-                                    elif bool(net_item.flags & 0b010):
-                                        # Useful Item is here
-                                        # ctx.edit_cnode_texture(DARK BLUE)
-                                        pass
-                                    elif bool(net_item.flags & 0b100):
-                                        # Trap is here
-                                        # ctx.edit_cnode_texture(RED/ORANGE)
-                                        pass
                             
-
-
                     # Edit Elites data
                     if ctx.random_elite_elements != 0 and (elites := LEVEL_NAME_TO_ELITES.get(level_name)):
                         for elite_name in elites:
@@ -1346,9 +1334,63 @@ async def level_watcher(ctx: DotDContext):
 
                     ctx.last_menu_value = menu_value
 
+
+                # Sector watch
+                sector = ctx.memory.read_u32(ADDR_CURRENT_SECTOR)
+                if sector is not None and sector != 0 and sector != ctx.current_sector:
+                    ctx.current_sector = sector
+                    print(f"[Level Watcher] Current sector : Sector {ctx.current_sector}")
+
+                    # On sector change, edit gem colors if the option is enabled
+                    if ctx.gem_color_matches_item:
+                        gems_in_this_sector = ctx.get_gem_item_data()   # No gem = empty dict
+                        for location_name, net_item in gems_in_this_sector.items():
+                            print("*************************************************")
+                            print(f"Coloring {location_name}...")
+                            color = bytes([0x00, 0x00, 0x00])
+                                    
+                            if net_item.flags == 0:
+                                # Filler Item is here
+                                print("A Filler item is located there.")
+                                color = bytes([0x69, 0x69, 0x69])
+                            elif net_item.flags & 0b001:
+                                # Progression Item is here
+                                print("A Progression item is located there.")
+                                color = bytes([0x7F, 0x00, 0x7F])
+                            elif net_item.flags & 0b010:
+                                # Useful Item is here
+                                print("An Useful item is located there.")
+                                color = bytes([0x00, 0x00, 0xAA])
+                            elif net_item.flags & 0b100:
+                                # Trap is here
+                                # We'll disguise Trap as Progression
+                                print("A Trap item is located there.")
+                                color = bytes([0x7F, 0x00, 0x7F])
+
+                            # Special case for some of our own items
+                            # Maybe add another color for our own armors?
+                            if ctx.slot_concerns_self(net_item.player):
+                                if net_item.item == 1:
+                                    # Blue Gem Cluster, vanilla cyan color
+                                    print("Blue Gem Cluster for you.")
+                                    color = bytes([0x4D, 0xC6, 0xFF])
+                                elif net_item.item == 2:
+                                    # Red Life Crystal, vanilla red color
+                                    print("Red Life Crystal for you.")
+                                    color = bytes([0x9C, 0x07, 0x00])
+                                elif net_item.item == 3:
+                                    # Green Magic Crystal, vanilla green color
+                                    print("Green Magic Crystal for you.")
+                                    color = bytes([0x4D, 0xA7, 0x19])
+
+                            if not ctx.edit_gem_color(LOCATION_TABLE[location_name].address, color):
+                                print(f"Something went wrong while editing color for {location_name}.")
+                            print("*************************************************")
+
+
         except Exception as e:
             print(f"Error in level_watcher: {e}")
-        await asyncio.sleep(1.0)
+        await asyncio.sleep(0.1)
 
 
 async def wall_climbing_setter(ctx: DotDContext):
